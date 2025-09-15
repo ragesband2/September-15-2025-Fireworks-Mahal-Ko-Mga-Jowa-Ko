@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fireworks & Background Animation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* Background Image Animation */
+        .background-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        .bg-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            background-size: cover;
+            background-position: center;
+            transition: opacity 2s ease-in-out;
+            filter: brightness(1.1) saturate(1.2);
+        }
+
+        .bg-image.active {
+            opacity: 1;
+        }
+
+        .glow-effect {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0.1), transparent);
+            pointer-events: none;
+            animation: glow 4s infinite alternate;
+        }
+
+        @keyframes glow {
+            0% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        /* Canvas for Fireworks */
+        #fireworksCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Instructions */
+        .instructions {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 15px 25px;
+            border-radius: 10px;
+            font-size: 16px;
+            z-index: 20;
+        }
+
+        .voice-text {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
+            z-index: 30;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .voice-text.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <!-- Background Images -->
+    <div class="background-container">
+        <div class="bg-image active" style="background-image: url('https://picsum.photos/seed/background1/1920/1080.jpg');"></div>
+        <div class="bg-image" style="background-image: url('https://picsum.photos/seed/background2/1920/1080.jpg');"></div>
+        <div class="glow-effect"></div>
+    </div>
+
+    <!-- Fireworks Canvas -->
+    <canvas id="fireworksCanvas"></canvas>
+
+    <!-- Voice Message Display -->
+    <div class="voice-text" id="voiceText">Mahal ko mga jowa ko!</div>
+
+    <!-- Instructions -->
+    <div class="instructions">
+        Press SPACEBAR to launch fireworks!<br>
+        Rapid presses create random bursts!
+    </div>
+
+    <script>
+        // Background Image Cycling
+        const bgImages = document.querySelectorAll('.bg-image');
+        let currentBgIndex = 0;
+
+        function cycleBackground() {
+            bgImages[currentBgIndex].classList.remove('active');
+            currentBgIndex = (currentBgIndex + 1) % bgImages.length;
+            bgImages[currentBgIndex].classList.add('active');
+        }
+
+        setInterval(cycleBackground, 2000);
+
+        // Fireworks Setup
+        const canvas = document.getElementById('fireworksCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Firework particles
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.velocity = {
+                    x: (Math.random() - 0.5) * 8,
+                    y: (Math.random() - 0.5) * 8
+                };
+                this.alpha = 1;
+                this.decay = Math.random() * 0.02 + 0.01;
+                this.size = Math.random() * 3 + 1;
+            }
+
+            update() {
+                this.velocity.y += 0.05; // gravity
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= this.decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // Firework explosion
+        class Firework {
+            constructor(x, y) {
+                this.particles = [];
+                this.colors = ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff'];
+                
+                // Create multiple layers of particles for better effect
+                for (let i = 0; i < 80; i++) {
+                    const color = this.colors[Math.floor(Math.random() * this.colors.length)];
+                    this.particles.push(new Particle(x, y, color));
+                }
+            }
+
+            update() {
+                this.particles.forEach((particle, index) => {
+                    particle.update();
+                    if (particle.alpha <= 0) {
+                        this.particles.splice(index, 1);
+                    }
+                });
+            }
+
+            draw() {
+                this.particles.forEach(particle => particle.draw());
+            }
+
+            isDead() {
+                return this.particles.length === 0;
+            }
+        }
+
+        // Fireworks array
+        let fireworks = [];
+
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            fireworks.forEach((firework, index) => {
+                firework.update();
+                firework.draw();
+                
+                if (firework.isDead()) {
+                    fireworks.splice(index, 1);
+                }
+            });
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // Spacebar event listener
+        let lastSpacePress = 0;
+        let rapidFireCount = 0;
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                
+                const now = Date.now();
+                if (now - lastSpacePress < 200) {
+                    rapidFireCount++;
+                } else {
+                    rapidFireCount = 0;
+                }
+                lastSpacePress = now;
+
+                // Launch firework
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height * 0.6;
+                fireworks.push(new Firework(x, y));
+
+                // Play sound
+                playFireworkSound(rapidFireCount > 2);
+                
+                // Show voice message occasionally
+                if (Math.random() < 0.3 || rapidFireCount > 5) {
+                    showVoiceMessage();
+                }
+            }
+        });
+
+        // Sound effects
+        function playFireworkSound(isRapid) {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Create firework sound
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            // Random frequency for variety
+            const frequency = Math.random() * 800 + 200;
+            oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+            
+            // Burst envelope
+            gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.3, audioContext.currentTime + 0.01);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.5);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+
+        // Voice message display
+        function showVoiceMessage() {
+            const voiceText = document.getElementById('voiceText');
+            voiceText.classList.add('show');
+            
+            setTimeout(() => {
+                voiceText.classList.remove('show');
+            }, 3000);
+        }
+
+        // Text-to-speech for voice messages
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'tl-PH'; // Tagalog language
+                utterance.rate = 0.9;
+                utterance.pitch = 1.2;
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Trigger voice message with speech
+        function triggerVoiceWithSpeech() {
+            speak("Mahal ko mga jowa ko!");
+        }
+
+        // Add click handler to trigger voice with speech
+        document.addEventListener('click', () => {
+            if (Math.random() < 0.1) { // 10% chance on click
+                triggerVoiceWithSpeech();
+            }
+        });
+    </script>
+</body>
+</html>
